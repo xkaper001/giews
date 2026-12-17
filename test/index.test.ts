@@ -128,10 +128,24 @@ it("keeps counting a known user from a stale cache while GitHub is unavailable",
 	expect(githubCalls).toEqual(["cacheduser"]);
 });
 
-it("serves the glitch placeholder without counting", async () => {
-	const response = await view("/glitchy/glitch");
-	expect(await response.text()).toContain("Glitch style coming soon");
-	expect(await countFor("glitchy")).toBeNull();
+it.each([
+	["glitch", "<style>"],
+	["flat", "<title>profile views: "],
+	["sunset", "#f0a03f"],
+	["minimal", "Profile views"],
+	["Terminal", "#00FF13"],
+	["no-such-style", "#00FF13"],
+])("serves the %s style and counts the view", async (style, marker) => {
+	const response = await view(`/glitchy/${style}`);
+	expect(response.status).toBe(200);
+	expect(await response.text()).toContain(marker);
+	expect(await countFor("glitchy")).toBeGreaterThan(0);
+});
+
+it("keeps the default badge identical for /:username and /:username/terminal", async () => {
+	const plain = (await (await view("/api/badge/tester")).text()).trim();
+	const terminal = (await (await view("/api/badge/tester/terminal")).text()).trim();
+	expect(plain).toBe(terminal);
 });
 
 it("does not count a HEAD request", async () => {

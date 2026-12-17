@@ -8,20 +8,28 @@ A serverless GitHub Profile View Counter running on [Cloudflare Workers](https:/
 
 Add the following to your GitHub Profile `README.md`:
 
-### Terminal Style (Default)
+### Styles
+
+Pick a style by adding its name to the URL. Every style counts the view the same way.
+
+| Style              | URL                                              |
+| ------------------ | ------------------------------------------------ |
+| Terminal (default) | `https://giews.xkaper.dev/YOUR_USERNAME`         |
+| Glitch (animated)  | `https://giews.xkaper.dev/YOUR_USERNAME/glitch`  |
+| Flat               | `https://giews.xkaper.dev/YOUR_USERNAME/flat`    |
+| Sunset             | `https://giews.xkaper.dev/YOUR_USERNAME/sunset`  |
+| Minimal            | `https://giews.xkaper.dev/YOUR_USERNAME/minimal` |
+
+`/YOUR_USERNAME/terminal` also gives the terminal style, and so does any name that isn't a style.
 
 ![Views](https://giews.xkaper.dev/xkaper001/terminal)
-
-```markdown
-![Views](https://giews.xkaper.dev/YOUR_USERNAME/terminal)
-```
-
-### Glitch Style (Coming Soon)
-
 ![Views](https://giews.xkaper.dev/xkaper001/glitch)
+![Views](https://giews.xkaper.dev/xkaper001/flat)
+![Views](https://giews.xkaper.dev/xkaper001/sunset)
+![Views](https://giews.xkaper.dev/xkaper001/minimal)
 
 ```markdown
-![Views](https://giews.xkaper.dev/YOUR_USERNAME/glitch)
+![Views](https://giews.xkaper.dev/YOUR_USERNAME/flat)
 ```
 
 ### Centered
@@ -43,11 +51,12 @@ Replace `YOUR_USERNAME` with your GitHub username. Only real GitHub users are co
 ## How it works
 
 - `src/index.ts` is the Worker. A `GET /:username/:style` request adds one to the count for `username` and returns the badge as an SVG.
+- `src/badges.ts` draws the badge styles. `src/svg.ts` has the terminal badge and the error badge.
 - `src/github.ts` checks that the username is a real GitHub user before counting. Names that can't be GitHub usernames are turned away without a lookup. Other names are looked up once in GitHub's API and the answer is kept in the D1 table `github_users`: a found user for 7 days, a missing one for 1 day. If GitHub is rate-limiting or down, nothing is counted or cached, except that a user found earlier keeps being counted.
 - `public/` is the landing page (plain HTML, CSS and JavaScript). The Vite build turns it into the Worker's static assets, which are served before the Worker runs, so `/` shows the page and every other path reaches the Worker.
 - `src/api.ts` has the read-only lookups the page uses:
   - `GET /api/views/:username` returns JSON: `username`, total `views`, `trackedSince` (the first day with daily counts, or `null`) and `history`, the last 90 UTC days as `{ day, views }`. A real user with no views gets `0`. It answers 400 for a name that can't be a GitHub username, 404 for a user GitHub doesn't know and 503 when GitHub can't be reached.
-  - `GET /api/badge/:username` returns the badge with the current count.
+  - `GET /api/badge/:username/:style?` returns the badge in that style with the current count. The page's style gallery uses it.
 - Each view also adds one to today's row in the D1 table `daily_views`, for the history chart. Daily counts start once that table exists, so the history begins on that day even for older badges.
 - The count is kept in the D1 table `views` (see `migrations/`). Each view is a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` statement, so two views at the same moment are both counted.
 - `cloudflare.config.ts` is the `cf` project config: the Worker name, the D1 binding `DB` and the custom domain `giews.xkaper.dev`.

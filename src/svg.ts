@@ -16,13 +16,6 @@ export function errorSvg(message: string): string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><text y="15" font-family="monospace" font-size="13" fill="red">${escapeXml(message)}</text></svg>`;
 }
 
-export function glitchSvg(): string {
-	return `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="400" height="50" version="1.1" xmlns="http://www.w3.org/2000/svg">
-	<text x="10" y="30" font-family="monospace" font-size="20" fill="red">Glitch style coming soon...</text>
-</svg>`;
-}
-
 export function terminalSvg(count: number): string {
 	const digits = count.toString().padStart(PLACES, "0").split("");
 	const cells = digits

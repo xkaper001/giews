@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
-import { errorSvg, svgResponse, terminalSvg } from "./svg.ts";
+import { badgeStyle, renderBadge } from "./badges.ts";
+import { errorSvg, svgResponse } from "./svg.ts";
 
 const HISTORY_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,10 +72,10 @@ export async function viewsApi(rawLogin: string, now = Date.now()): Promise<Resp
 }
 
 /**
- * GET /api/badge/:username — the badge as it looks now, for the landing
+ * GET /api/badge/:username/:style? — the badge as it looks now, for the landing
  * page's preview. Read-only: unlike /:username it never adds a view.
  */
-export async function badgePreview(rawLogin: string): Promise<Response> {
+export async function badgePreview(rawLogin: string, style?: string): Promise<Response> {
 	if (!isValidUsername(rawLogin)) {
 		return svgResponse(errorSvg("Error: Not a valid GitHub username"), 400);
 	}
@@ -87,5 +88,5 @@ export async function badgePreview(rawLogin: string): Promise<Response> {
 	const row = await env.DB.prepare("SELECT count FROM views WHERE slug = ?1")
 		.bind(login)
 		.first<{ count: number }>();
-	return svgResponse(terminalSvg(row?.count ?? 0));
+	return svgResponse(renderBadge(badgeStyle(style), row?.count ?? 0));
 }

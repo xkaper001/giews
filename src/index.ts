@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { badgePreview, utcDay, viewsApi } from "./api.ts";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
-import { errorSvg, glitchSvg, svgResponse, terminalSvg } from "./svg.ts";
+import { badgeStyle, renderBadge } from "./badges.ts";
+import { errorSvg, svgResponse } from "./svg.ts";
 
 export default {
 	async fetch(request): Promise<Response> {
@@ -13,11 +14,11 @@ export default {
 
 		// The landing page and its files are static assets, served before the
 		// Worker runs. The read-only lookups under /api/ never add a view.
-		const api = /^\/api\/(views|badge)\/([^/]+)\/?$/.exec(url.pathname);
+		const api = /^\/api\/(views|badge)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url.pathname);
 		if (api) {
 			const login = safeDecode(api[2] ?? "");
 			try {
-				return await (api[1] === "views" ? viewsApi(login) : badgePreview(login));
+				return await (api[1] === "views" ? viewsApi(login) : badgePreview(login, api[3]));
 			} catch (err) {
 				console.error("Failed to read view count", err);
 				return Response.json(
@@ -30,7 +31,7 @@ export default {
 			return Response.json({ error: "not_found", message: "Unknown API route." }, { status: 404 });
 		}
 
-		const [rawSlug, style = "terminal"] = url.pathname.split("/").filter(Boolean).map(safeDecode);
+		const [rawSlug, style] = url.pathname.split("/").filter(Boolean).map(safeDecode);
 
 		if (!rawSlug) {
 			return svgResponse(errorSvg("Error: Invalid Path. Usage: /:username/:style"), 400);
@@ -44,10 +45,6 @@ export default {
 		// A HEAD request (for example from a link checker) must not count as a view.
 		if (request.method === "HEAD") {
 			return svgResponse(null);
-		}
-
-		if (style === "glitch") {
-			return svgResponse(glitchSvg());
 		}
 
 		try {
@@ -72,7 +69,7 @@ export default {
 				).bind(slug, utcDay(Date.now())),
 			]);
 
-			return svgResponse(terminalSvg(total?.results[0]?.count ?? 1));
+			return svgResponse(renderBadge(badgeStyle(style), total?.results[0]?.count ?? 1));
 		} catch (err) {
 			console.error("Failed to update view count", err);
 			return svgResponse(errorSvg("Error"), 500);

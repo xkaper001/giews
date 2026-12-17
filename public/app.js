@@ -11,6 +11,28 @@ const host = ["localhost", "127.0.0.1"].includes(location.hostname)
 
 let data = null;
 let range = 30;
+let needleTurn = 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const nextFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
+// Counts a number up from where it was, for a little life on each lookup.
+function countUp(node, value, format = fmt) {
+	const from = Number(node.dataset.value ?? 0);
+	node.dataset.value = String(value);
+	if (calm.matches || from === value) {
+		node.textContent = format(value);
+		return;
+	}
+	const startedAt = performance.now();
+	const duration = 900;
+	const tick = (now) => {
+		const t = Math.min((now - startedAt) / duration, 1);
+		const eased = 1 - (1 - t) ** 3;
+		node.textContent = format(Math.round(from + (value - from) * eased));
+		if (t < 1 && node.dataset.value === String(value)) requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+}
 
 function el(tag, attrs = {}, text) {
 	const node = document.createElementNS(SVG, tag);
@@ -54,15 +76,16 @@ function drawGauge(total) {
 		return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
 	};
 
+	const lit = [];
 	for (let i = 0; i < count; i++) {
 		const t = i / (count - 1);
 		const angle = start - sweep * t;
 		const long = i % 5 === 0;
 		const [x1, y1] = point(angle, long ? 150 : 156);
 		const [x2, y2] = point(angle, 176);
-		svg.append(
-			el("line", { x1, y1, x2, y2, class: t <= fraction && total > 0 ? "tick on" : "tick" }),
-		);
+		const line = el("line", { x1, y1, x2, y2, class: "tick", style: `--d: ${i * 14}ms` });
+		if (t <= fraction && total > 0) lit.push(line);
+		svg.append(line);
 	}
 	for (let i = 0; i <= 4; i++) {
 		const t = i / 4;
@@ -75,17 +98,28 @@ function drawGauge(total) {
 			),
 		);
 	}
-	const angle = start - sweep * fraction;
-	const [nx1, ny1] = point(angle, 112);
-	const [nx2, ny2] = point(angle, 180);
-	svg.append(el("line", { x1: nx1, y1: ny1, x2: nx2, y2: ny2, class: "needle" }));
-	svg.append(el("circle", { cx: nx2, cy: ny2, r: 5, fill: "#1c1714" }));
+	// The needle is drawn at zero and turned into place, so it sweeps on each lookup.
+	const [nx1, ny1] = point(start, 112);
+	const [nx2, ny2] = point(start, 180);
+	const needle = el("g", { class: "needle-group" });
+	needle.style.transform = `rotate(${needleTurn}deg)`;
+	needle.append(
+		el("line", { x1: nx1, y1: ny1, x2: nx2, y2: ny2, class: "needle" }),
+		el("circle", { cx: nx2, cy: ny2, r: 5, fill: "#1c1714" }),
+	);
+	svg.append(needle);
+	needleTurn = sweep * fraction;
+	nextFrame(() => {
+		needle.style.transform = `rotate(${needleTurn}deg)`;
+		for (const line of lit) line.classList.add("on");
+	});
 	return { prev, goal };
 }
 
-function drawSpark(days) {
+function drawSpark(days, animate = true) {
 	const svg = $("spark");
 	svg.replaceChildren();
+	svg.classList.toggle("still", !animate);
 	// Size the drawing to the element so dots stay round at any width.
 	const width = svg.clientWidth || 260;
 	svg.setAttribute("viewBox", `0 0 ${width} 60`);
@@ -133,7 +167,8 @@ function drawBars(days) {
 	$("bars").replaceChildren(
 		...days.map((d) => {
 			const bar = document.createElement("span");
-			bar.style.height = `${Math.max(5, (d.views / max) * 100)}%`;
+			bar.style.height = "0%";
+			nextFrame(() => (bar.style.height = `${Math.max(5, (d.views / max) * 100)}%`));
 			bar.title = `${shortDate(d.day)}: ${fmt(d.views)}`;
 			if (d.views === 0) bar.className = "is-zero";
 			return bar;
@@ -147,15 +182,17 @@ function drawDots(total, prev, goal) {
 	$("dots").replaceChildren(
 		...Array.from({ length: count }, (_, i) => {
 			const dot = document.createElement("span");
-			if (i < filled) dot.className = i === filled - 1 ? "on edge" : "on";
+			dot.style.setProperty("--d", `${i * 18}ms`);
+			if (i < filled) nextFrame(() => (dot.className = i === filled - 1 ? "on edge" : "on"));
 			return dot;
 		}),
 	);
 }
 
-function drawChart() {
+function drawChart(animate = true) {
 	const svg = $("chart");
 	svg.replaceChildren();
+	svg.classList.toggle("still", !animate);
 	const axis = $("axis");
 	axis.replaceChildren();
 	if (!data) return;
@@ -185,11 +222,18 @@ function drawChart() {
 	} else {
 		const peak = days.reduce((best, d, i) => (d.views > days[best].views ? i : best), 0);
 		days.forEach((d, i) => {
-			svg.append(el("line", { x1: x(i), y1: base + 22, x2: x(i), y2: y(d.views), class: "stem" }));
+			// Stagger over the whole range so 7, 30 and 90 days all take about as long.
+			const style = `--d: ${Math.round((i / days.length) * 40)}`;
+			svg.append(
+				el("line", { x1: x(i), y1: base + 22, x2: x(i), y2: y(d.views), class: "stem", style }),
+			);
 			const cls = i === peak ? "pt peak" : d.views === 0 ? "pt zero" : "pt";
-			svg.append(el("circle", { cx: x(i), cy: y(d.views), r: i === peak ? 6 : 4.5, class: cls }));
+			svg.append(
+				el("circle", { cx: x(i), cy: y(d.views), r: i === peak ? 6 : 4.5, class: cls, style }),
+			);
 		});
 		const label = (i, text, peakStyle) => {
+			const style = `--d: ${Math.round((i / days.length) * 40)}`;
 			const w = text.length * 7.4 + 20;
 			const lx = Math.min(Math.max(x(i) - w / 2, 2), width - w - 2);
 			const ly = y(days[i].views) - 40;
@@ -201,10 +245,15 @@ function drawChart() {
 					height: 24,
 					rx: 12,
 					class: peakStyle ? "label-bg peak" : "label-bg",
+					style,
 				}),
 			);
 			svg.append(
-				el("text", { x: lx + w / 2, y: ly + 16.5, "text-anchor": "middle", class: "label" }, text),
+				el(
+					"text",
+					{ x: lx + w / 2, y: ly + 16.5, "text-anchor": "middle", class: "label", style },
+					text,
+				),
 			);
 		};
 		const last = days.length - 1;
@@ -235,23 +284,23 @@ function render() {
 	$("sub").append(name, ` · ${fmt(views)} total views · read just now`);
 
 	const total = $("total");
-	total.textContent = fmt(views);
+	countUp(total, views);
 	total.classList.toggle("is-long", fmt(views).length > 5);
 	$("gauge-note").textContent = today.views ? `+${fmt(today.views)} today` : "No views yet today";
 
 	const { prev, goal } = drawGauge(views);
-	$("goal").textContent = fmt(goal);
+	countUp($("goal"), goal);
 	$("goal-left").textContent = `${fmt(goal - views)} to go`;
 	$("goal-pct").textContent = `${Math.floor((views / goal) * 100)}% there`;
 	$("goal-prev").textContent = prev ? `from ${fmt(prev)}` : "first milestone";
 	drawDots(views, prev, goal);
 
-	$("today").textContent = fmt(today.views);
+	countUp($("today"), today.views);
 	drawSpark(history.slice(-14));
 	const sparkMax = Math.max(...history.slice(-14).map((d) => d.views));
 	$("spark-note").textContent = sparkMax ? `best ${fmt(sparkMax)}` : "";
 
-	$("week").textContent = fmt(weekTotal);
+	countUp($("week"), weekTotal);
 	drawBars(week);
 	$("week-range").textContent = `${shortDate(week[0].day)} – ${shortDate(week[6].day)}`;
 	$("week-avg").textContent = `${(weekTotal / 7).toFixed(1)} a day`;
@@ -275,7 +324,19 @@ function render() {
 	$("badge-open").setAttribute("aria-label", `Open @${username} on GitHub`);
 	$("snippet").textContent = `![Profile views](${host}/${username})`;
 
+	fillGallery(username);
 	drawChart();
+}
+
+// Every style is shown for the user being looked up, with its own Markdown.
+function fillGallery(username) {
+	const user = encodeURIComponent(username);
+	for (const card of document.querySelectorAll(".style-card")) {
+		const style = card.dataset.style;
+		const path = style === "terminal" ? user : `${user}/${style}`;
+		card.querySelector("img").src = `/api/badge/${user}/${style}`;
+		card.querySelector(".style-snippet").textContent = `![Profile views](${host}/${path})`;
+	}
 }
 
 async function lookup(raw) {
@@ -320,14 +381,23 @@ for (const button of document.querySelectorAll(".ranges button")) {
 	});
 }
 
+const copyTimers = new WeakMap();
+
 async function copy(text, button, done) {
 	try {
 		await navigator.clipboard.writeText(text);
-		const before = button.textContent;
-		if (done) {
-			button.textContent = done;
-			setTimeout(() => (button.textContent = before), 1500);
-		}
+		const before = button.dataset.label ?? button.textContent;
+		button.dataset.label = before;
+		button.classList.add("is-done");
+		if (done) button.textContent = done;
+		clearTimeout(copyTimers.get(button));
+		copyTimers.set(
+			button,
+			setTimeout(() => {
+				button.classList.remove("is-done");
+				if (done) button.textContent = before;
+			}, 1500),
+		);
 	} catch {
 		$("status").textContent = "Copying didn't work here. Select the text and copy it instead.";
 	}
@@ -336,15 +406,64 @@ async function copy(text, button, done) {
 $("copy").addEventListener("click", () => void copy($("snippet").textContent, $("copy"), "Copied"));
 $("share").addEventListener("click", () => void copy(location.href, $("share")));
 
+for (const button of document.querySelectorAll(".copy-style")) {
+	button.addEventListener("click", () => {
+		const snippet = button.closest(".style-card").querySelector(".style-snippet").textContent;
+		void copy(snippet, button, "Copied");
+	});
+}
+
 let resizeTimer;
 addEventListener("resize", () => {
 	clearTimeout(resizeTimer);
 	resizeTimer = setTimeout(() => {
 		if (!data) return;
-		drawSpark(data.history.slice(-14));
-		drawChart();
+		drawSpark(data.history.slice(-14), false);
+		drawChart(false);
 	}, 150);
 });
+
+// Fade sections in as they come into view. Once shown, the reveal class is dropped
+// so its staggered timing doesn't slow down hover effects later.
+const reveals = document.querySelectorAll(".reveal");
+document.querySelectorAll(".style-card").forEach((card, i) => card.style.setProperty("--i", i));
+for (const node of reveals) {
+	node.addEventListener("transitionend", function done(event) {
+		if (event.target !== node || event.propertyName !== "opacity") return;
+		node.classList.remove("reveal", "is-in");
+		node.removeEventListener("transitionend", done);
+	});
+}
+if ("IntersectionObserver" in window && !calm.matches) {
+	const observer = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				entry.target.classList.add("is-in");
+				observer.unobserve(entry.target);
+			}
+		},
+		{ threshold: 0.12 },
+	);
+	for (const node of reveals) observer.observe(node);
+} else {
+	for (const node of reveals) node.classList.remove("reveal");
+}
+
+// Show the repo's star count beside the Star button when GitHub answers.
+async function loadStars() {
+	try {
+		const response = await fetch("https://api.github.com/repos/xkaper001/giews");
+		if (!response.ok) return;
+		const { stargazers_count: stars } = await response.json();
+		if (typeof stars !== "number") return;
+		$("stars").textContent = fmt(stars);
+		$("stars").hidden = false;
+	} catch {
+		// The button still works without a count.
+	}
+}
+void loadStars();
 
 drawGauge(0);
 void lookup(new URLSearchParams(location.search).get("u") ?? DEFAULT_USER);
