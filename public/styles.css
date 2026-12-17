@@ -900,6 +900,10 @@ a {
 	gap: 18px;
 }
 
+.foot-links a {
+	text-decoration: none;
+}
+
 @media (max-width: 680px) {
 	.star-cta {
 		margin-top: 36px;
