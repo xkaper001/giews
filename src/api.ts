@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
-import { TEMPLATES, badgeStyle, renderBadge } from "./badges.ts";
+import { TEMPLATES, renderBadge, resolveBadge } from "./badges.ts";
+import { SLOT_TITLES, THEMES, toHex6 } from "./colors.ts";
 import { errorSvg, svgResponse } from "./svg.ts";
 
 const HISTORY_DAYS = 90;
@@ -75,7 +76,11 @@ export async function viewsApi(rawLogin: string, now = Date.now()): Promise<Resp
  * GET /api/badge/:username/:style? — the badge as it looks now, for the landing
  * page's preview. Read-only: unlike /:username it never adds a view.
  */
-export async function badgePreview(rawLogin: string, style?: string): Promise<Response> {
+export async function badgePreview(
+	rawLogin: string,
+	style?: string,
+	params: URLSearchParams | null = null,
+): Promise<Response> {
 	if (!isValidUsername(rawLogin)) {
 		return svgResponse(errorSvg("Error: Not a valid GitHub username"), 400);
 	}
@@ -88,19 +93,21 @@ export async function badgePreview(rawLogin: string, style?: string): Promise<Re
 	const row = await env.DB.prepare("SELECT count FROM views WHERE slug = ?1")
 		.bind(login)
 		.first<{ count: number }>();
-	return svgResponse(renderBadge(badgeStyle(style), row?.count ?? 0));
+	return svgResponse(renderBadge(resolveBadge(style, params), row?.count ?? 0));
 }
 
 const SAMPLE_COUNT = 1234;
 
 /**
- * GET /api/preview/:template?n=1234 — a template drawn with the given number.
- * It reads nothing and counts nothing, so the templates page can show every
- * template at once, and browsers and Cloudflare may cache the result.
+ * GET /api/preview/:template?n=1234&bg=000 — a template drawn with the given
+ * number and colours. It reads nothing and counts nothing, so the templates
+ * page can show every template at once. Caches key on the whole URL, colours
+ * included, so browsers and Cloudflare may keep the result.
  */
-export function templatePreview(style: string, n: string | null): Response {
+export function templatePreview(style: string, params: URLSearchParams): Response {
+	const n = params.get("n");
 	const count = n && /^\d{1,9}$/.test(n) ? Number(n) : SAMPLE_COUNT;
-	return new Response(renderBadge(badgeStyle(style), count), {
+	return new Response(renderBadge(resolveBadge(style, params), count), {
 		headers: {
 			"Content-Type": "image/svg+xml",
 			"Cache-Control": "public, max-age=86400",
@@ -109,16 +116,25 @@ export function templatePreview(style: string, n: string | null): Response {
 	});
 }
 
-/** GET /api/templates — every template's name, title and category, for the page. */
+/**
+ * GET /api/templates — every template's name, title, category and colour
+ * slots with their defaults, and the colour themes, for the templates page.
+ */
 export function templatesApi(): Response {
-	const templates = TEMPLATES.map(({ name, title, category, dark, featured }) => ({
+	const templates = TEMPLATES.map(({ name, title, category, dark, featured, slots, colors }) => ({
 		name,
 		title,
 		category,
 		dark,
 		featured,
+		colors: slots.map((slot) => ({
+			slot,
+			title: SLOT_TITLES[slot],
+			default: toHex6(colors[slot]),
+		})),
 	}));
-	return new Response(JSON.stringify({ count: templates.length, templates }), {
+	const themes = THEMES.map(({ name, title }) => ({ name, title }));
+	return new Response(JSON.stringify({ count: templates.length, templates, themes }), {
 		headers: { ...jsonHeaders, "Cache-Control": "public, max-age=3600" },
 	});
 }

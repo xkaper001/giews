@@ -282,9 +282,9 @@ const CYCLE_MS = 3500;
 let featured = [
 	{ name: "terminal", title: "Terminal", dark: false },
 	{ name: "glitch", title: "Glitch", dark: true },
-	{ name: "flat", title: "Flat", dark: false },
 	{ name: "sunset", title: "Sunset", dark: false },
-	{ name: "minimal", title: "Minimal", dark: false },
+	{ name: "neon", title: "Neon", dark: true },
+	{ name: "sticker", title: "Sticker", dark: false },
 ];
 let badgeUser = null;
 let badgeCount = 0;
@@ -406,7 +406,7 @@ loadTemplates()
 		$("templates-count").hidden = false;
 	})
 	.catch(() => {
-		// The five classic templates still rotate without the list.
+		// The first few featured templates still rotate without the list.
 	});
 
 function render() {

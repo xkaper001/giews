@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vite-plus/test";
-import { TEMPLATES } from "../src/badges.ts";
+import { TEMPLATES, renderBadge, resolveBadge } from "../src/badges.ts";
 
 // Usernames the mocked GitHub API knows about.
 const knownUsers = new Set([
@@ -225,21 +225,94 @@ function expectWellFormedSvg(svg: string) {
 	expect(body.replace(/<[^<>]*>/g, "")).not.toMatch(/[<>]/);
 }
 
-it("has around a hundred templates with unique, URL-safe names", () => {
+it("has over a hundred distinct templates with unique, URL-safe names", () => {
 	expect(TEMPLATES.length).toBeGreaterThanOrEqual(100);
 	const names = TEMPLATES.map((t) => t.name);
 	expect(new Set(names).size).toBe(names.length);
 	for (const name of names) expect(name).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
 	expect(names.slice(0, 5)).toEqual(["terminal", "glitch", "flat", "sunset", "minimal"]);
+	// No template is another one in different colours.
+	for (const [i, a] of TEMPLATES.entries()) {
+		for (const b of TEMPLATES.slice(i + 1)) {
+			const differences = a.signature.filter((part, k) => part !== b.signature[k]).length;
+			expect(differences, `${a.name} and ${b.name} are too alike`).toBeGreaterThanOrEqual(2);
+		}
+	}
 });
 
-it.each(TEMPLATES.map((t) => t.name))("renders the %s template as valid SVG", (name) => {
-	const template = TEMPLATES.find((t) => t.name === name)!;
-	for (const count of [0, 7, 1234, 1234567, 999999999]) {
-		const svg = template.render(count);
-		expectWellFormedSvg(svg);
-		expect(svg).toMatch(/<title>[^<]+<\/title>/);
-	}
+// A seeded random colour, so a failure can be reproduced.
+function seededColors(seed: number) {
+	let state = seed;
+	const next = () => {
+		state = (state * 1103515245 + 12345) % 2147483648;
+		return state;
+	};
+	const hex = () => next().toString(16).padStart(8, "0").slice(-6);
+	return new URLSearchParams({
+		bg: hex(),
+		fg: `#${hex()}`,
+		accent: hex().slice(0, 3),
+		accent2: `${hex()}80`,
+		label: ["white", "black", "teal", "transparent"][next() % 4]!,
+	});
+}
+
+const HOSTILE = [
+	'bg=red"><script>alert(1)</script>',
+	"fg=url(#x)",
+	"bg=constructor&fg=__proto__&accent=toString",
+	"accent=%23ff0000%22%20onload%3D%22x",
+	"label=expression(alert(1))&accent2=12345",
+	"bg=#ggg&fg=#12&theme=nope",
+];
+
+it.each(TEMPLATES.map((t) => t.name))(
+	"renders the %s template as valid SVG in any colours",
+	(name) => {
+		for (const count of [0, 7, 1234, 1234567, 999999999]) {
+			const plain = renderBadge(resolveBadge(name), count);
+			expectWellFormedSvg(plain);
+			expect(plain).toMatch(/<title>[^<]+<\/title>/);
+
+			for (const seed of [1, 2, 3]) {
+				const params = seededColors(seed + count);
+				const svg = renderBadge(resolveBadge(name, params), count);
+				expectWellFormedSvg(svg);
+				const custom = TEMPLATES.find((t) => t.name === name)!;
+				// A colour the template uses must show up in the output.
+				const used = custom.slots.find((slot) => slot === "bg" || slot === "fg") ?? custom.slots[0];
+				if (used && used !== "label") {
+					const value = params.get(used)!.replace(/^#/, "");
+					expect(svg.toLowerCase()).toContain(`#${value}`);
+				}
+			}
+
+			for (const query of HOSTILE) {
+				const svg = renderBadge(resolveBadge(name, new URLSearchParams(query)), count);
+				expect(svg).toBe(plain);
+			}
+		}
+	},
+);
+
+it("keeps the terminal badge byte-for-byte the same", async () => {
+	const svg = renderBadge(resolveBadge(undefined), 1234);
+	expect(renderBadge(resolveBadge("terminal"), 1234)).toBe(svg);
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(svg));
+	expect(Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")).toBe(
+		"dc51b6bec3166e1b1c498d4dfa2544f9622cd9ad80ab44e4b999c5dd11c19073",
+	);
+});
+
+it("still understands the older layout-colour template names", () => {
+	const old = renderBadge(resolveBadge("neon-grape"), 1234);
+	expect(old).toContain("#b48cff");
+	expect(old).toBe(renderBadge(resolveBadge("neon", new URLSearchParams("theme=grape")), 1234));
+	expect(renderBadge(resolveBadge("flat-ocean"), 1234)).not.toBe(
+		renderBadge(resolveBadge("flat"), 1234),
+	);
+	// An unknown name falls back to the terminal badge.
+	expect(renderBadge(resolveBadge("neon-nothing"), 1234)).toContain("#00FF13");
 });
 
 it("serves a themed template on the badge URL and counts the view", async () => {
@@ -248,10 +321,17 @@ it("serves a themed template on the badge URL and counts the view", async () => 
 	expect(response.status).toBe(200);
 	expect(await response.text()).toContain("#b48cff");
 	expect(await countFor("glitchy")).toBe(before + 1);
+
+	const custom = await view("/glitchy/sticker?bg=ff0000&fg=fff");
+	expect(custom.status).toBe(200);
+	const svg = await custom.text();
+	expect(svg).toContain("#ff0000");
+	expect(svg).toContain("#fff");
+	expect(await countFor("glitchy")).toBe(before + 2);
 });
 
 it("previews a template with a sample number, without counting or asking GitHub", async () => {
-	const response = await view("/api/preview/segment-mint?n=42");
+	const response = await view("/api/preview/segment?theme=mint&n=42");
 	expect(response.status).toBe(200);
 	expect(response.headers.get("Content-Type")).toBe("image/svg+xml");
 	expect(response.headers.get("Cache-Control")).toContain("max-age=86400");
@@ -262,6 +342,19 @@ it("previews a template with a sample number, without counting or asking GitHub"
 		"1,234 profile views",
 	);
 	expect(await (await view("/api/preview/no-such-template")).text()).toContain("#00FF13");
+	const coloured = await (await view("/api/preview/neon?accent=123abc")).text();
+	expect(coloured).toContain("#123abc");
+	expect(await (await view('/api/preview/neon?accent=x"y')).text()).toBe(
+		await (await view("/api/preview/neon")).text(),
+	);
+});
+
+it("previews a user's badge in custom colours without counting", async () => {
+	const before = await countFor("looker");
+	const response = await view("/api/badge/looker/ribbon?bg=00ff00");
+	expect(response.status).toBe(200);
+	expect(await response.text()).toContain("#00ff00");
+	expect(await countFor("looker")).toBe(before);
 });
 
 it("lists every template for the templates page", async () => {
@@ -269,11 +362,23 @@ it("lists every template for the templates page", async () => {
 	expect(response.status).toBe(200);
 	const body = await response.json<{
 		count: number;
-		templates: { name: string; featured: boolean }[];
+		templates: {
+			name: string;
+			category: string;
+			featured: boolean;
+			colors: { slot: string; title: string; default: string }[];
+		}[];
+		themes: { name: string }[];
 	}>();
 	expect(body.count).toBe(TEMPLATES.length);
 	expect(body.templates.map((t) => t.name)).toEqual(TEMPLATES.map((t) => t.name));
 	expect(body.templates.filter((t) => t.featured).length).toBe(10);
+	expect(body.themes.length).toBe(12);
+	for (const template of body.templates) {
+		expect(template.category).toBeTruthy();
+		expect(template.colors.length).toBeGreaterThan(0);
+		for (const color of template.colors) expect(color.default).toMatch(/^#[0-9a-f]{6}$/);
+	}
 });
 
 it("never counts the templates page's address as a username", async () => {

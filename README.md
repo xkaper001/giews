@@ -10,23 +10,35 @@ Add the following to your GitHub Profile `README.md`:
 
 ### Templates
 
-There are 101 badge templates. Browse them all, with previews and a copy button for each, at [giews.xkaper.dev/-/templates](https://giews.xkaper.dev/-/templates). Pick one by adding its name to the URL; every template counts the view the same way.
+There are 119 badge templates, and each one is its own design: its own shape, digits, type and details, not the same badge in another colour. Browse them all at [giews.xkaper.dev/-/templates](https://giews.xkaper.dev/-/templates), where you can change each template's colours, see the preview update and copy the Markdown. Pick one by adding its name to the URL; every template counts the view the same way.
 
-The five classics:
-
-| Template           | URL                                              |
-| ------------------ | ------------------------------------------------ |
-| Terminal (default) | `https://giews.xkaper.dev/YOUR_USERNAME`         |
-| Glitch (animated)  | `https://giews.xkaper.dev/YOUR_USERNAME/glitch`  |
-| Flat               | `https://giews.xkaper.dev/YOUR_USERNAME/flat`    |
-| Sunset             | `https://giews.xkaper.dev/YOUR_USERNAME/sunset`  |
-| Minimal            | `https://giews.xkaper.dev/YOUR_USERNAME/minimal` |
-
-The other 96 are eight layouts (`flat`, `pill`, `outline`, `gradient`, `neon`, `lcd`, `odometer`, `segment`) in twelve colours (`ember`, `ocean`, `forest`, `grape`, `rose`, `slate`, `mint`, `gold`, `sky`, `cherry`, `mono`, `midnight`), named `layout-colour`:
+| Style   | Templates | For example                            |
+| ------- | --------- | -------------------------------------- |
+| Classic | 5         | `terminal` (default), `glitch`, `flat` |
+| Simple  | 15        | `pill`, `outline`, `tagline`           |
+| Bold    | 16        | `gradient`, `brutal`, `sticker`        |
+| Dark    | 10        | `neon`, `aurora`, `starfield`          |
+| Retro   | 17        | `lcd`, `odometer`, `dot-matrix`        |
+| Digital | 13        | `cli`, `hex-count`, `blueprint`        |
+| Playful | 18        | `bubble`, `confetti`, `doodle`         |
+| Elegant | 10        | `serif-card`, `gilded`, `editorial`    |
+| Widgets | 15        | `gauge`, `battery`, `calendar`         |
 
 ```markdown
-![Views](https://giews.xkaper.dev/YOUR_USERNAME/neon-grape)
+![Views](https://giews.xkaper.dev/YOUR_USERNAME/dot-matrix)
 ```
+
+### Colours
+
+Every template has up to five colours you can change with URL parameters: `bg` (background), `fg` (the number), `accent`, `accent2` and `label`. A template ignores the ones it doesn't draw; the templates page shows which ones each template has. Give a colour as 3, 6 or 8 hex digits, with or without `#` (write `#` as `%23`), or as one of `white`, `black`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `gray` and `transparent`. Anything else is ignored and the template's own colour is used.
+
+```markdown
+![Views](https://giews.xkaper.dev/YOUR_USERNAME/neon?bg=101820&fg=ffd166&accent=ef476f)
+```
+
+`?theme=` applies one of twelve ready-made palettes to any template: `ember`, `ocean`, `forest`, `grape`, `rose`, `slate`, `mint`, `gold`, `sky`, `cherry`, `mono` or `midnight`. Colour parameters still win over the theme.
+
+Older names that put a layout and a colour together, like `neon-grape` or `flat-ocean`, still work, and give the same badge as `neon?theme=grape`.
 
 `/YOUR_USERNAME/terminal` also gives the terminal badge, and so does any name that isn't a template.
 
@@ -49,14 +61,20 @@ Replace `YOUR_USERNAME` with your GitHub username. Only real GitHub users are co
 ## How it works
 
 - `src/index.ts` is the Worker. A `GET /:username/:style` request adds one to the count for `username` and returns the badge as an SVG.
-- `src/badges.ts` is the template registry and draws the five classics. `src/templates.ts` has the eight layouts and twelve colour themes that make up the rest. `src/svg.ts` has the terminal badge and the error badge.
+- `src/badges.ts` is the template registry: it lists every template, draws the five classics and turns a template name and URL parameters into a badge. The templates come from:
+  - `src/layouts.ts`: seven hand-drawn layouts (`pill`, `outline`, `gradient`, `neon`, `lcd`, `odometer`, `segment`).
+  - `src/designs.ts`: most of the designs, each described by its shape, digits, type, label, icon and decorations, and drawn by one composer. A test checks that no two templates are the same design in different colours.
+  - `src/widgets.ts`: badges with a layout of their own, like the gauge, receipt and polaroid.
+  - `src/parts.ts`: the shared pieces: fonts, text measuring, number formats, icons, digit styles and shapes.
+  - `src/colors.ts`: the colour slots, the parsing of colour parameters (only hex and a few names get through, so nothing else can reach the SVG) and the twelve themes.
+- `src/svg.ts` has the terminal badge and the error badge.
 - `src/github.ts` checks that the username is a real GitHub user before counting. Names that can't be GitHub usernames are turned away without a lookup. Other names are looked up once in GitHub's API and the answer is kept in the D1 table `github_users`: a found user for 7 days, a missing one for 1 day. If GitHub is rate-limiting or down, nothing is counted or cached, except that a user found earlier keeps being counted.
 - `public/` is the landing page and the templates page at `/-/templates` (plain HTML, CSS and JavaScript). The templates page sits under `/-/` because no GitHub username can be `-`, so its address can never take a real user's badge URL. The Vite build turns it into the Worker's static assets, which are served before the Worker runs, so `/` shows the page and every other path reaches the Worker.
 - `src/api.ts` has the read-only lookups the page uses:
   - `GET /api/views/:username` returns JSON: `username`, total `views`, `trackedSince` (the first day with daily counts, or `null`) and `history`, the last 90 UTC days as `{ day, views }`. A real user with no views gets `0`. It answers 400 for a name that can't be a GitHub username, 404 for a user GitHub doesn't know and 503 when GitHub can't be reached.
-  - `GET /api/badge/:username/:style?` returns the badge in that template with the current count.
-  - `GET /api/preview/:template?n=1234` draws a template with the number given. It reads and counts nothing and may be cached for a day, so the pages use it for their previews.
-  - `GET /api/templates` lists every template's name, title and category.
+  - `GET /api/badge/:username/:style?` returns the badge in that template with the current count. It takes the same colour parameters as the badge.
+  - `GET /api/preview/:template?n=1234` draws a template with the number given, and takes the colour parameters too. It reads and counts nothing and may be cached for a day, so the pages use it for their previews.
+  - `GET /api/templates` lists every template's name, title, category and colour slots with their defaults, and the twelve themes.
 - Each view also adds one to today's row in the D1 table `daily_views`, for the history chart. Daily counts start once that table exists, so the history begins on that day even for older badges.
 - The count is kept in the D1 table `views` (see `migrations/`). Each view is a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` statement, so two views at the same moment are both counted.
 - `cloudflare.config.ts` is the `cf` project config: the Worker name, the D1 binding `DB` and the custom domain `giews.xkaper.dev`.

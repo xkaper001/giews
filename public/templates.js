@@ -19,14 +19,98 @@ let user = DEFAULT_USER;
 let count = SAMPLE;
 let category = "All";
 
+// The colours someone changed on a card, by template name: slot -> "rrggbb".
+const custom = new Map();
+
+/** Only the colours that differ from the template's own, as URL parameters. */
+function colorQuery(name) {
+	const changed = custom.get(name);
+	if (!changed) return "";
+	return new URLSearchParams(Object.entries(changed)).toString();
+}
+
 function snippet(name) {
-	return `![Profile views](${host}/${badgePath(user, name)})`;
+	const query = colorQuery(name);
+	return `![Profile views](${host}/${badgePath(user, name)}${query ? `?${query}` : ""})`;
 }
 
 // Previews are drawn by /api/preview, which reads and counts nothing and is cached,
 // and they load only as they scroll into view.
 function previewUrl(name) {
-	return `/api/preview/${name}?n=${count}`;
+	const query = colorQuery(name);
+	return `/api/preview/${name}?n=${count}${query ? `&${query}` : ""}`;
+}
+
+// The same test the Worker uses to pick a dark backdrop for a preview.
+function luminance(hex) {
+	const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function isDark(template, values) {
+	if (!custom.has(template.name)) return template.dark;
+	if ("bg" in values) return luminance(values.bg) < 0.2;
+	if ("fg" in values) return luminance(values.fg) > 0.6;
+	return template.dark;
+}
+
+/** Colour pickers for each slot the template uses, and a reset. */
+function colorPickers(template, update) {
+	const group = document.createElement("div");
+	group.className = "tp-colors";
+	group.setAttribute("role", "group");
+	group.setAttribute("aria-label", `${template.title} colours`);
+
+	const reset = document.createElement("button");
+	reset.type = "button";
+	reset.className = "tp-reset";
+	reset.textContent = "Reset";
+	reset.hidden = true;
+
+	const inputs = template.colors.map((slot) => {
+		const label = document.createElement("label");
+		label.className = "tp-swatch";
+		label.title = slot.title;
+		const input = document.createElement("input");
+		input.type = "color";
+		input.value = slot.default;
+		input.dataset.slot = slot.slot;
+		input.dataset.default = slot.default;
+		const name = document.createElement("span");
+		name.className = "visually-hidden";
+		name.textContent = slot.title;
+		label.append(input, name);
+		label.style.setProperty("--swatch", slot.default);
+		input.addEventListener("input", () => {
+			label.style.setProperty("--swatch", input.value);
+			changed();
+		});
+		group.append(label);
+		return input;
+	});
+
+	function changed() {
+		const values = {};
+		for (const input of inputs)
+			if (input.value.toLowerCase() !== input.dataset.default)
+				values[input.dataset.slot] = input.value.slice(1).toLowerCase();
+		if (Object.keys(values).length) custom.set(template.name, values);
+		else custom.delete(template.name);
+		reset.hidden = !custom.has(template.name);
+		const all = Object.fromEntries(inputs.map((input) => [input.dataset.slot, input.value]));
+		update(isDark(template, all));
+	}
+
+	reset.addEventListener("click", () => {
+		for (const input of inputs) {
+			input.value = input.dataset.default;
+			input.parentElement.style.setProperty("--swatch", input.dataset.default);
+		}
+		changed();
+	});
+
+	group.append(reset);
+	return group;
 }
 
 function card(template, index) {
@@ -60,13 +144,24 @@ function card(template, index) {
 	code.className = "tp-snippet";
 	code.textContent = snippet(template.name);
 
+	// The Markdown changes at once; the preview waits until the picker settles.
+	let previewTimer;
+	const colors = colorPickers(template, (dark) => {
+		code.textContent = snippet(template.name);
+		clearTimeout(previewTimer);
+		previewTimer = setTimeout(() => {
+			preview.classList.toggle("dark", dark);
+			img.src = previewUrl(template.name);
+		}, 180);
+	});
+
 	const button = document.createElement("button");
 	button.type = "button";
 	button.className = "tp-copy";
 	button.textContent = "Copy Markdown";
 	button.addEventListener("click", () => void copy(code.textContent, button, "Copied"));
 
-	article.append(head, preview, code, button);
+	article.append(head, preview, colors, code, button);
 	return article;
 }
 

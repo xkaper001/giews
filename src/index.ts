@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { badgePreview, templatePreview, templatesApi, utcDay, viewsApi } from "./api.ts";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
-import { badgeStyle, renderBadge } from "./badges.ts";
+import { renderBadge, resolveBadge } from "./badges.ts";
 import { errorSvg, svgResponse } from "./svg.ts";
 
 export default {
@@ -18,7 +18,9 @@ export default {
 		if (api) {
 			const login = safeDecode(api[2] ?? "");
 			try {
-				return await (api[1] === "views" ? viewsApi(login) : badgePreview(login, api[3]));
+				return await (api[1] === "views"
+					? viewsApi(login)
+					: badgePreview(login, api[3] && safeDecode(api[3]), url.searchParams));
 			} catch (err) {
 				console.error("Failed to read view count", err);
 				return Response.json(
@@ -32,7 +34,7 @@ export default {
 		}
 		const preview = /^\/api\/preview\/([^/]+)\/?$/.exec(url.pathname);
 		if (preview) {
-			return templatePreview(safeDecode(preview[1] ?? ""), url.searchParams.get("n"));
+			return templatePreview(safeDecode(preview[1] ?? ""), url.searchParams);
 		}
 		if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
 			return Response.json({ error: "not_found", message: "Unknown API route." }, { status: 404 });
@@ -76,7 +78,9 @@ export default {
 				).bind(slug, utcDay(Date.now())),
 			]);
 
-			return svgResponse(renderBadge(badgeStyle(style), total?.results[0]?.count ?? 1));
+			return svgResponse(
+				renderBadge(resolveBadge(style, url.searchParams), total?.results[0]?.count ?? 1),
+			);
 		} catch (err) {
 			console.error("Failed to update view count", err);
 			return svgResponse(errorSvg("Error"), 500);

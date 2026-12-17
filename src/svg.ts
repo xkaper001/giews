@@ -16,13 +16,13 @@ export function errorSvg(message: string): string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><text y="15" font-family="monospace" font-size="13" fill="red">${escapeXml(message)}</text></svg>`;
 }
 
-export function terminalSvg(count: number): string {
+export function terminalSvg(count: number, bg = "#000000", fg = "#00FF13"): string {
 	const digits = count.toString().padStart(PLACES, "0").split("");
 	const cells = digits
 		.map(
 			(digit, index) => `
-		<rect fill="#000000" x="${index * 32}" width="29" height="29"></rect>
-		<text font-family="Courier" font-size="24" font-weight="normal" fill="#00FF13">
+		<rect fill="${bg}" x="${index * 32}" width="29" height="29"></rect>
+		<text font-family="Courier" font-size="24" font-weight="normal" fill="${fg}">
 			<tspan x="${index * 32 + 7}" y="22">${digit}</tspan>
 		</text>`,
 		)
