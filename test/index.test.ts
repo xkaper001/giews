@@ -2,7 +2,15 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vite-plus/test";
 
 // Usernames the mocked GitHub API knows about.
-const knownUsers = new Set(["tester", "headcheck", "glitchy", "mixedcase", "cacheduser"]);
+const knownUsers = new Set([
+	"tester",
+	"headcheck",
+	"glitchy",
+	"mixedcase",
+	"cacheduser",
+	"looker",
+	"newbie",
+]);
 
 let githubCalls: string[] = [];
 let githubDown = false;
@@ -14,6 +22,9 @@ beforeAll(async () => {
 		),
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS github_users (login TEXT PRIMARY KEY NOT NULL, found INTEGER NOT NULL, checked_at INTEGER NOT NULL)",
+		),
+		env.DB.prepare(
+			"CREATE TABLE IF NOT EXISTS daily_views (slug TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (slug, day))",
 		),
 	]);
 
@@ -127,4 +138,53 @@ it("does not count a HEAD request", async () => {
 	const response = await view("/headcheck", { method: "HEAD" });
 	expect(response.status).toBe(200);
 	expect(await countFor("headcheck")).toBeNull();
+});
+
+it("adds each view to today's daily count", async () => {
+	await view("/tester/terminal");
+	const today = new Date().toISOString().slice(0, 10);
+	const row = await env.DB.prepare("SELECT count FROM daily_views WHERE slug = ? AND day = ?")
+		.bind("tester", today)
+		.first<{ count: number }>();
+	expect(row?.count).toBe(await countFor("tester"));
+});
+
+it("looks up views and history without adding a view", async () => {
+	await view("/looker");
+	await view("/looker");
+
+	const response = await view("/api/views/Looker");
+	expect(response.status).toBe(200);
+	const body = await response.json<{
+		username: string;
+		views: number;
+		trackedSince: string | null;
+		history: { day: string; views: number }[];
+	}>();
+	expect(body.username).toBe("looker");
+	expect(body.views).toBe(2);
+	expect(body.history).toHaveLength(90);
+	expect(body.history.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), views: 2 });
+	expect(body.trackedSince).toBe(body.history.at(-1)?.day);
+
+	const badge = await view("/api/badge/looker");
+	expect(await badge.text()).toContain(">2</tspan>");
+	expect(await countFor("looker")).toBe(2);
+});
+
+it("answers a real user with no views yet with zero", async () => {
+	const response = await view("/api/views/newbie");
+	expect(response.status).toBe(200);
+	const body = await response.json<{ views: number; trackedSince: string | null }>();
+	expect(body.views).toBe(0);
+	expect(body.trackedSince).toBeNull();
+	expect(await countFor("newbie")).toBeNull();
+});
+
+it("applies the same checks to the lookup", async () => {
+	expect((await view("/api/views/bad--name")).status).toBe(400);
+	expect((await view("/api/views/no-such-user")).status).toBe(404);
+	githubDown = true;
+	expect((await view("/api/views/brandnew2")).status).toBe(503);
+	expect((await view("/api/unknown")).status).toBe(404);
 });

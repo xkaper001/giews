@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { badgePreview, utcDay, viewsApi } from "./api.ts";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
 import { errorSvg, glitchSvg, svgResponse, terminalSvg } from "./svg.ts";
 
@@ -9,6 +10,26 @@ export default {
 		}
 
 		const url = new URL(request.url);
+
+		// The landing page and its files are static assets, served before the
+		// Worker runs. The read-only lookups under /api/ never add a view.
+		const api = /^\/api\/(views|badge)\/([^/]+)\/?$/.exec(url.pathname);
+		if (api) {
+			const login = safeDecode(api[2] ?? "");
+			try {
+				return await (api[1] === "views" ? viewsApi(login) : badgePreview(login));
+			} catch (err) {
+				console.error("Failed to read view count", err);
+				return Response.json(
+					{ error: "internal", message: "Something went wrong." },
+					{ status: 500 },
+				);
+			}
+		}
+		if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+			return Response.json({ error: "not_found", message: "Unknown API route." }, { status: 404 });
+		}
+
 		const [rawSlug, style = "terminal"] = url.pathname.split("/").filter(Boolean).map(safeDecode);
 
 		if (!rawSlug) {
@@ -38,16 +59,20 @@ export default {
 				return svgResponse(errorSvg("Error: GitHub is unavailable, try again later"), 503);
 			}
 
-			// One atomic statement: create the row on first view, otherwise add one.
-			const row = await env.DB.prepare(
-				`INSERT INTO views (slug, count) VALUES (?1, 1)
-				 ON CONFLICT (slug) DO UPDATE SET count = count + 1
-				 RETURNING count`,
-			)
-				.bind(slug)
-				.first<{ count: number }>();
+			// Each statement is atomic: create the row on first view, otherwise add one.
+			const [total] = await env.DB.batch<{ count: number }>([
+				env.DB.prepare(
+					`INSERT INTO views (slug, count) VALUES (?1, 1)
+					 ON CONFLICT (slug) DO UPDATE SET count = count + 1
+					 RETURNING count`,
+				).bind(slug),
+				env.DB.prepare(
+					`INSERT INTO daily_views (slug, day, count) VALUES (?1, ?2, 1)
+					 ON CONFLICT (slug, day) DO UPDATE SET count = count + 1`,
+				).bind(slug, utcDay(Date.now())),
+			]);
 
-			return svgResponse(terminalSvg(row?.count ?? 1));
+			return svgResponse(terminalSvg(total?.results[0]?.count ?? 1));
 		} catch (err) {
 			console.error("Failed to update view count", err);
 			return svgResponse(errorSvg("Error"), 500);
