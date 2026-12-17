@@ -12,7 +12,8 @@ export function svgResponse(svg: string | null, status = 200): Response {
 }
 
 export function errorSvg(message: string): string {
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="20"><text y="15" fill="red">${escapeXml(message)}</text></svg>`;
+	const width = message.length * 8 + 10;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><text y="15" font-family="monospace" font-size="13" fill="red">${escapeXml(message)}</text></svg>`;
 }
 
 export function glitchSvg(): string {
