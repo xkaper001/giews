@@ -1,18 +1,23 @@
 // giews landing page: looks up a GitHub user's view count without adding a view.
-const $ = (id) => document.getElementById(id);
-const fmt = (n) => Number(n).toLocaleString("en-US");
-const SVG = "http://www.w3.org/2000/svg";
-const DEFAULT_USER = "xkaper001";
-const USERNAME = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+import {
+	$,
+	DEFAULT_USER,
+	USERNAME,
+	badgePath,
+	calm,
+	copy,
+	fmt,
+	host,
+	loadStars,
+	loadTemplates,
+	revealOnScroll,
+} from "./common.js";
 
-const host = ["localhost", "127.0.0.1"].includes(location.hostname)
-	? "https://giews.xkaper.dev"
-	: location.origin;
+const SVG = "http://www.w3.org/2000/svg";
 
 let data = null;
 let range = 30;
 let needleTurn = 0;
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const nextFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
 
 // Counts a number up from where it was, for a little life on each lookup.
@@ -270,40 +275,63 @@ function drawChart(animate = true) {
 	}
 }
 
-// Badge templates. The "Your badge" card cycles through them every few seconds
-// until one is picked in the header, and the Markdown always matches the badge shown.
-const STYLES = ["terminal", "glitch", "flat", "sunset", "minimal"];
+// The "Your badge" card cycles through the featured templates every few seconds.
+// A dot under it picks one and holds it there, and the Markdown always matches
+// the badge shown. The full set is on the templates page.
 const CYCLE_MS = 3500;
-const chips = [...document.querySelectorAll(".templates button")];
+let featured = [
+	{ name: "terminal", title: "Terminal", dark: false },
+	{ name: "glitch", title: "Glitch", dark: true },
+	{ name: "flat", title: "Flat", dark: false },
+	{ name: "sunset", title: "Sunset", dark: false },
+	{ name: "minimal", title: "Minimal", dark: false },
+];
 let badgeUser = null;
-let shown = "terminal";
+let badgeCount = 0;
+let shown = 0;
 let picked = null;
 let cycleTimer = null;
 let swapTimer = null;
 let paused = false;
 
-$("badge-steps").replaceChildren(...STYLES.map(() => document.createElement("span")));
-
-function badgePath(user, style) {
-	return style === "terminal" ? user : `${user}/${style}`;
+function drawSteps() {
+	$("badge-steps").replaceChildren(
+		...featured.map((template, i) => {
+			const dot = document.createElement("button");
+			dot.type = "button";
+			dot.setAttribute("aria-label", `Show the ${template.title} template`);
+			dot.addEventListener("click", () => {
+				// Picking the held template again lets the badge cycle once more.
+				picked = picked === i ? null : i;
+				if (i !== shown) showTemplate(i);
+				else markSteps();
+				scheduleCycle();
+			});
+			return dot;
+		}),
+	);
+	markSteps();
 }
 
-function showStyle(style, animate = true) {
-	shown = style;
-	const label = chips.find((chip) => chip.dataset.style === style).textContent;
-	$("badge-style").textContent = label;
-	for (const chip of chips) chip.classList.toggle("is-current", chip.dataset.style === style);
-	[...$("badge-steps").children].forEach((dot, i) =>
-		dot.classList.toggle("on", STYLES[i] === style),
-	);
+function markSteps() {
+	[...$("badge-steps").children].forEach((dot, i) => {
+		dot.classList.toggle("on", i === shown);
+		dot.setAttribute("aria-pressed", String(i === picked));
+	});
+}
+
+function showTemplate(index, animate = true) {
+	shown = index;
+	const template = featured[index];
+	$("badge-style").textContent = template.title;
+	markSteps();
 	if (!badgeUser) return;
-	const user = encodeURIComponent(badgeUser);
-	$("snippet").textContent = `![Profile views](${host}/${badgePath(badgeUser, style)})`;
+	$("snippet").textContent = `![Profile views](${host}/${badgePath(badgeUser, template.name)})`;
 	const img = $("badge-img");
 	const swap = () => {
-		img.src = `/api/badge/${user}/${style}`;
-		img.alt = `${label} style badge for @${badgeUser}`;
-		$("badge-preview").classList.toggle("is-dark", style === "glitch");
+		img.src = previewUrl(template.name);
+		img.alt = `${template.title} badge for @${badgeUser}`;
+		$("badge-preview").classList.toggle("is-dark", template.dark);
 	};
 	clearTimeout(swapTimer);
 	if (!animate || calm.matches) {
@@ -319,35 +347,28 @@ function showStyle(style, animate = true) {
 	}, 280);
 }
 
+// Previews draw the user's real count without reading the database again.
+const previewUrl = (name) => `/api/preview/${name}?n=${badgeCount}`;
+
 function scheduleCycle() {
 	clearTimeout(cycleTimer);
-	if (picked || paused || calm.matches || document.hidden || !badgeUser) return;
+	if (picked !== null || paused || calm.matches || document.hidden || !badgeUser) return;
 	cycleTimer = setTimeout(() => {
-		showStyle(STYLES[(STYLES.indexOf(shown) + 1) % STYLES.length]);
+		showTemplate((shown + 1) % featured.length);
 		scheduleCycle();
 	}, CYCLE_MS);
 }
 
-function setBadgeUser(username) {
+function setBadgeUser(username, count) {
 	badgeUser = username;
+	badgeCount = count;
 	// Warm the cache so each template appears without a gap.
-	for (const style of STYLES)
-		new Image().src = `/api/badge/${encodeURIComponent(username)}/${style}`;
-	showStyle(picked ?? shown, false);
+	for (const template of featured) new Image().src = previewUrl(template.name);
+	const query = `?u=${encodeURIComponent(username)}`;
+	for (const link of document.querySelectorAll("[data-templates-link]"))
+		link.href = `/-/templates${query}`;
+	showTemplate(picked ?? shown, false);
 	scheduleCycle();
-}
-
-for (const chip of chips) {
-	chip.setAttribute("aria-pressed", "false");
-	chip.addEventListener("click", () => {
-		const style = chip.dataset.style;
-		// Picking the chosen template again lets the badge cycle once more.
-		picked = picked === style ? null : style;
-		for (const other of chips)
-			other.setAttribute("aria-pressed", String(other.dataset.style === picked));
-		if (style !== shown) showStyle(style);
-		scheduleCycle();
-	});
 }
 
 const badgeCard = $("badge");
@@ -363,8 +384,30 @@ for (const [event, value] of [
 	});
 }
 document.addEventListener("visibilitychange", scheduleCycle);
-showStyle(shown, false);
 calm.addEventListener("change", scheduleCycle);
+drawSteps();
+showTemplate(0, false);
+
+loadTemplates()
+	.then((templates) => {
+		const list = templates.filter((t) => t.featured);
+		if (list.length) {
+			const current = featured[shown]?.name;
+			featured = list;
+			shown = Math.max(
+				0,
+				featured.findIndex((t) => t.name === current),
+			);
+			picked = null;
+			drawSteps();
+			if (badgeUser) setBadgeUser(badgeUser, badgeCount);
+		}
+		$("templates-count").textContent = String(templates.length);
+		$("templates-count").hidden = false;
+	})
+	.catch(() => {
+		// The five classic templates still rotate without the list.
+	});
 
 function render() {
 	const { username, views, history, trackedSince } = data;
@@ -418,7 +461,7 @@ function render() {
 	$("badge-open").href = `https://github.com/${encodeURIComponent(username)}`;
 	$("badge-open").setAttribute("aria-label", `Open @${username} on GitHub`);
 
-	setBadgeUser(username);
+	setBadgeUser(username, views);
 	drawChart();
 }
 
@@ -464,28 +507,6 @@ for (const button of document.querySelectorAll(".ranges button")) {
 	});
 }
 
-const copyTimers = new WeakMap();
-
-async function copy(text, button, done) {
-	try {
-		await navigator.clipboard.writeText(text);
-		const before = button.dataset.label ?? button.textContent;
-		button.dataset.label = before;
-		button.classList.add("is-done");
-		if (done) button.textContent = done;
-		clearTimeout(copyTimers.get(button));
-		copyTimers.set(
-			button,
-			setTimeout(() => {
-				button.classList.remove("is-done");
-				if (done) button.textContent = before;
-			}, 1500),
-		);
-	} catch {
-		$("status").textContent = "Copying didn't work here. Select the text and copy it instead.";
-	}
-}
-
 $("copy").addEventListener("click", () => void copy($("snippet").textContent, $("copy"), "Copied"));
 $("share").addEventListener("click", () => void copy(location.href, $("share")));
 
@@ -499,46 +520,7 @@ addEventListener("resize", () => {
 	}, 150);
 });
 
-// Fade sections in as they come into view. Once shown, the reveal class is dropped
-// so its staggered timing doesn't slow down hover effects later.
-const reveals = document.querySelectorAll(".reveal");
-for (const node of reveals) {
-	node.addEventListener("transitionend", function done(event) {
-		if (event.target !== node || event.propertyName !== "opacity") return;
-		node.classList.remove("reveal", "is-in");
-		node.removeEventListener("transitionend", done);
-	});
-}
-if ("IntersectionObserver" in window && !calm.matches) {
-	const observer = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) {
-				if (!entry.isIntersecting) continue;
-				entry.target.classList.add("is-in");
-				observer.unobserve(entry.target);
-			}
-		},
-		{ threshold: 0.12 },
-	);
-	for (const node of reveals) observer.observe(node);
-} else {
-	for (const node of reveals) node.classList.remove("reveal");
-}
-
-// Show the repo's star count beside the Star button when GitHub answers.
-async function loadStars() {
-	try {
-		const response = await fetch("https://api.github.com/repos/xkaper001/giews");
-		if (!response.ok) return;
-		const { stargazers_count: stars } = await response.json();
-		if (typeof stars !== "number") return;
-		$("stars").textContent = fmt(stars);
-		$("stars").hidden = false;
-	} catch {
-		// The button still works without a count.
-	}
-}
+revealOnScroll();
 void loadStars();
-
 drawGauge(0);
 void lookup(new URLSearchParams(location.search).get("u") ?? DEFAULT_USER);

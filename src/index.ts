@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { badgePreview, utcDay, viewsApi } from "./api.ts";
+import { badgePreview, templatePreview, templatesApi, utcDay, viewsApi } from "./api.ts";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
 import { badgeStyle, renderBadge } from "./badges.ts";
 import { errorSvg, svgResponse } from "./svg.ts";
@@ -26,6 +26,13 @@ export default {
 					{ status: 500 },
 				);
 			}
+		}
+		if (url.pathname === "/api/templates" || url.pathname === "/api/templates/") {
+			return templatesApi();
+		}
+		const preview = /^\/api\/preview\/([^/]+)\/?$/.exec(url.pathname);
+		if (preview) {
+			return templatePreview(safeDecode(preview[1] ?? ""), url.searchParams.get("n"));
 		}
 		if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
 			return Response.json({ error: "not_found", message: "Unknown API route." }, { status: 404 });

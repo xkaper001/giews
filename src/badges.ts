@@ -1,38 +1,105 @@
 import { terminalSvg } from "./svg.ts";
+import { LAYOUTS, THEMES, eye } from "./templates.ts";
 
 /**
- * Badge styles, by the path segment after the username: /:username/:style.
- * `terminal` is the default and is used for any name not listed here, so
- * existing badge URLs keep their look.
+ * Every badge template, by the path segment after the username:
+ * /:username/:template. `terminal` is the default and is used for any name
+ * not listed here, so existing badge URLs keep their look.
  */
-export const BADGE_STYLES = ["terminal", "glitch", "flat", "sunset", "minimal"] as const;
-export type BadgeStyle = (typeof BADGE_STYLES)[number];
-
-export function badgeStyle(name: string | undefined): BadgeStyle {
-	const lower = (name ?? "").toLowerCase();
-	return (BADGE_STYLES as readonly string[]).includes(lower) ? (lower as BadgeStyle) : "terminal";
+export interface Template {
+	/** URL name, for example `neon-grape`. Never rename one: badges in READMEs use it. */
+	name: string;
+	title: string;
+	category: string;
+	/** Light on dark, so a preview should sit on a dark panel. */
+	dark: boolean;
+	/** Shown in the rotating badge on the landing page. */
+	featured: boolean;
+	render(count: number): string;
 }
 
-export function renderBadge(style: BadgeStyle, count: number): string {
-	switch (style) {
-		case "glitch":
-			return glitchSvg(count);
-		case "flat":
-			return flatSvg(count);
-		case "sunset":
-			return sunsetSvg(count);
-		case "minimal":
-			return minimalSvg(count);
-		default:
-			return terminalSvg(count);
-	}
+const CLASSIC: Template[] = [
+	{
+		name: "terminal",
+		title: "Terminal",
+		category: "Classic",
+		dark: false,
+		featured: true,
+		render: (n) => terminalSvg(n),
+	},
+	{
+		name: "glitch",
+		title: "Glitch",
+		category: "Classic",
+		dark: true,
+		featured: true,
+		render: (n) => glitchSvg(n),
+	},
+	{
+		name: "flat",
+		title: "Flat",
+		category: "Classic",
+		dark: false,
+		featured: true,
+		render: (n) => flatSvg(n),
+	},
+	{
+		name: "sunset",
+		title: "Sunset",
+		category: "Classic",
+		dark: false,
+		featured: true,
+		render: (n) => sunsetSvg(n),
+	},
+	{
+		name: "minimal",
+		title: "Minimal",
+		category: "Classic",
+		dark: false,
+		featured: true,
+		render: (n) => minimalSvg(n),
+	},
+];
+
+// A few themed templates join the classics in the landing page's rotation.
+const FEATURED = new Set([
+	"neon-grape",
+	"segment-mint",
+	"lcd-forest",
+	"pill-ocean",
+	"odometer-ember",
+]);
+
+export const TEMPLATES: readonly Template[] = [
+	...CLASSIC,
+	...LAYOUTS.flatMap((layout) =>
+		THEMES.map((theme) => {
+			const name = `${layout.name}-${theme.name}`;
+			return {
+				name,
+				title: `${layout.title} ${theme.title}`,
+				category: layout.title,
+				dark: layout.dark,
+				featured: FEATURED.has(name),
+				render: (count: number) => layout.render(theme, count),
+			};
+		}),
+	),
+];
+
+const BY_NAME = new Map(TEMPLATES.map((template) => [template.name, template]));
+
+/** The template for a URL segment; unknown names get the terminal badge. */
+export function badgeStyle(name: string | undefined): string {
+	const lower = (name ?? "").toLowerCase();
+	return BY_NAME.has(lower) ? lower : "terminal";
+}
+
+export function renderBadge(style: string, count: number): string {
+	return (BY_NAME.get(style) ?? BY_NAME.get("terminal")!).render(count);
 }
 
 const grouped = (count: number) => count.toLocaleString("en-US");
-
-// An eye, drawn in a 16 by 16 box.
-const eye = (x: number, y: number, color: string) =>
-	`<g transform="translate(${x} ${y})" fill="none" stroke="${color}" stroke-width="1.6"><path d="M1 8s2.6-4.8 7-4.8S15 8 15 8s-2.6 4.8-7 4.8S1 8 1 8Z"/><circle cx="8" cy="8" r="2.2" fill="${color}" stroke="none"/></g>`;
 
 /** Dark panel with digits that tear into cyan and magenta every few seconds. */
 function glitchSvg(count: number): string {

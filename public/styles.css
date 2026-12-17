@@ -498,21 +498,6 @@ a {
 	gap: 6px;
 }
 
-.badge-steps span {
-	width: 6px;
-	height: 6px;
-	border-radius: 999px;
-	background: var(--line);
-	transition:
-		width 0.3s,
-		background 0.3s;
-}
-
-.badge-steps span.on {
-	width: 18px;
-	background: var(--orange);
-}
-
 .snippet {
 	margin: 0;
 	padding: 12px 14px;
@@ -1096,47 +1081,345 @@ html.js .reveal.is-in {
 	}
 }
 
-/* Badge templates in the header */
+/* Templates link in the header */
 .templates {
 	display: flex;
-	gap: 4px;
 	padding: 5px;
 	border-radius: 999px;
 	background: var(--card);
 	box-shadow: 0 6px 20px -14px rgb(80 40 10 / 60%);
 }
 
-.templates button {
-	padding: 8px 16px;
-	border: 0;
+.templates-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 18px;
 	border-radius: 999px;
-	background: transparent;
-	color: var(--ink-2);
-	font: inherit;
-	font-size: 14px;
+	color: var(--ink);
+	font-size: 15px;
+	text-decoration: none;
 	white-space: nowrap;
-	cursor: pointer;
 	transition:
 		background 0.25s,
 		color 0.25s,
 		transform 0.12s;
 }
 
-.templates button:hover {
-	background: var(--panel);
-	color: var(--ink);
-}
-
-.templates button.is-current {
+.templates-link:hover {
 	background: var(--ink);
 	color: var(--panel);
 }
 
-.templates button[aria-pressed="true"] {
+.templates-link:active {
+	transform: scale(0.96);
+}
+
+.templates-count {
+	padding: 2px 8px;
+	border-radius: 999px;
 	background: var(--orange);
+	color: #fff;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Badge card: featured template dots and links */
+.badge-steps button {
+	width: 8px;
+	height: 8px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--line);
+	cursor: pointer;
+	transition:
+		width 0.3s,
+		background 0.3s;
+}
+
+.badge-steps button:hover {
+	background: var(--peach);
+}
+
+.badge-steps button.on {
+	width: 22px;
+	background: var(--orange);
+}
+
+.badge-steps button[aria-pressed="true"] {
+	background: var(--ink);
+}
+
+.badge-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: auto;
+}
+
+.more-link {
+	color: var(--ink-2);
+	font-size: 14px;
+	text-decoration: none;
+	transition: color 0.2s;
+}
+
+.more-link:hover {
+	color: var(--orange);
+}
+
+/* Templates page */
+.tp {
+	padding-bottom: 40px;
+}
+
+.tp-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	padding: 28px 0 8px;
+}
+
+.tp-hero h1 {
+	margin: 0;
+	font-size: 48px;
+	font-weight: 650;
+	letter-spacing: -0.035em;
+}
+
+.tp-hero .sub {
+	max-width: 520px;
+}
+
+.tp-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	margin-top: 10px;
+}
+
+.tp-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.tp-filters button {
+	padding: 8px 14px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--card);
+	color: var(--ink-2);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+	transition:
+		background 0.2s,
+		color 0.2s,
+		transform 0.12s;
+}
+
+.tp-filters button small {
+	margin-left: 2px;
+	color: var(--ink-3);
+	font-size: 12px;
+}
+
+.tp-filters button:hover {
+	color: var(--ink);
+	background: #fff;
+}
+
+.tp-filters button[aria-pressed="true"] {
+	background: var(--ink);
+	color: var(--panel);
+}
+
+.tp-filters button[aria-pressed="true"] small {
+	color: var(--peach);
+}
+
+.tp-filters button:active,
+.tp-copy:active {
+	transform: scale(0.95);
+}
+
+.tp-find {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: min(300px, 100%);
+	padding: 4px 6px 4px 16px;
+	border-radius: 999px;
+	background: var(--card);
+	color: var(--ink-3);
+}
+
+.tp-find:focus-within {
+	outline: 2px solid var(--orange);
+	outline-offset: 2px;
+}
+
+.tp-find input {
+	flex: 1;
+	min-width: 0;
+	padding: 8px 4px;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	font: inherit;
+	font-size: 15px;
+	color: var(--ink);
+}
+
+.tp-count {
+	margin: 18px 4px 12px;
+	color: var(--ink-2);
+	font-size: 14px;
+}
+
+.tp-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+	gap: 14px;
+}
+
+.tp-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 18px;
+	border-radius: 24px;
+	background: var(--card);
+	animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+	animation-delay: calc(var(--i, 0) * 40ms);
+	transition:
+		translate 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+		box-shadow 0.25s;
+}
+
+.tp-card[hidden] {
+	display: none;
+}
+
+.tp-card:hover {
+	translate: 0 -4px;
+	box-shadow: 0 18px 34px -22px rgb(80 40 10 / 55%);
+}
+
+.tp-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.tp-card h2 {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.tp-tag {
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--panel);
+	color: var(--ink-2);
+	font-size: 12px;
+}
+
+.tp-preview {
+	display: grid;
+	place-items: center;
+	min-height: 84px;
+	padding: 14px;
+	border-radius: 16px;
+	background: var(--panel);
+	overflow: hidden;
+}
+
+.tp-preview.dark {
+	background: #241d2b;
+}
+
+.tp-preview img {
+	max-width: 100%;
+	max-height: 48px;
+	transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.tp-card:hover .tp-preview img {
+	transform: scale(1.05);
+}
+
+.tp-snippet {
+	padding: 9px 11px;
+	border-radius: 12px;
+	background: var(--panel);
+	color: var(--ink-2);
+	font-size: 11.5px;
+	word-break: break-all;
+}
+
+.tp-copy {
+	margin-top: auto;
+	padding: 9px 16px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+	transition:
+		background 0.2s,
+		color 0.2s,
+		border-color 0.2s,
+		transform 0.12s;
+}
+
+.tp-copy:hover {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--panel);
+}
+
+.tp-copy.is-done {
+	background: #2f7d4f;
+	border-color: #2f7d4f;
 	color: #fff;
 }
 
-.templates button:active {
-	transform: scale(0.95);
+.tp-empty {
+	padding: 40px 0;
+	text-align: center;
+	color: var(--ink-2);
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@media (max-width: 720px) {
+	.tp-hero h1 {
+		font-size: 36px;
+	}
+
+	.tp-find {
+		width: 100%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tp-card {
+		animation: none;
+	}
 }

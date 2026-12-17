@@ -32,12 +32,10 @@
 						</span>
 						giews
 					</a>
-					<nav class="templates" id="styles" aria-label="Badge style">
-						<button type="button" data-style="terminal">Terminal</button>
-						<button type="button" data-style="glitch">Glitch</button>
-						<button type="button" data-style="flat">Flat</button>
-						<button type="button" data-style="sunset">Sunset</button>
-						<button type="button" data-style="minimal">Minimal</button>
+					<nav class="templates" aria-label="Pages">
+						<a class="templates-link" href="/-/templates" data-templates-link>
+							Templates <span class="templates-count" id="templates-count" hidden></span>
+						</a>
 					</nav>
 					<div class="bar-end">
 						<a
@@ -166,11 +164,19 @@
 							<div class="badge-preview" id="badge-preview">
 								<img id="badge-img" alt="View counter badge preview" />
 							</div>
-							<div class="badge-steps" id="badge-steps" aria-hidden="true"></div>
+							<div
+								class="badge-steps"
+								id="badge-steps"
+								role="group"
+								aria-label="Featured templates"
+							></div>
 							<pre
 								class="snippet"
 							><code id="snippet">![Profile views](https://giews.xkaper.dev/YOUR_USERNAME)</code></pre>
-							<button class="copy" id="copy" type="button">Copy Markdown</button>
+							<div class="badge-actions">
+								<button class="copy" id="copy" type="button">Copy Markdown</button>
+								<a class="more-link" href="/-/templates" data-templates-link>All templates →</a>
+							</div>
 						</article>
 						<article class="card reveal" style="--i: 4">
 							<div class="card-head">
@@ -221,8 +227,8 @@
 					<span class="step-num">2</span>
 					<h3>Paste one line</h3>
 					<p>
-						Add <code>![Profile views](https://giews.xkaper.dev/YOUR_USERNAME)</code>, or pick a
-						<a href="#styles">style</a> at the top. Use
+						Add <code>![Profile views](https://giews.xkaper.dev/YOUR_USERNAME)</code>, or pick one
+						of the <a href="/-/templates" data-templates-link>templates</a>. Use
 						<code>&lt;p align="center"&gt;&lt;img src="…"&gt;&lt;/p&gt;</code> to center it.
 					</p>
 				</li>

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { checkGitHubUser, isValidUsername } from "./github.ts";
-import { badgeStyle, renderBadge } from "./badges.ts";
+import { TEMPLATES, badgeStyle, renderBadge } from "./badges.ts";
 import { errorSvg, svgResponse } from "./svg.ts";
 
 const HISTORY_DAYS = 90;
@@ -89,4 +89,36 @@ export async function badgePreview(rawLogin: string, style?: string): Promise<Re
 		.bind(login)
 		.first<{ count: number }>();
 	return svgResponse(renderBadge(badgeStyle(style), row?.count ?? 0));
+}
+
+const SAMPLE_COUNT = 1234;
+
+/**
+ * GET /api/preview/:template?n=1234 — a template drawn with the given number.
+ * It reads nothing and counts nothing, so the templates page can show every
+ * template at once, and browsers and Cloudflare may cache the result.
+ */
+export function templatePreview(style: string, n: string | null): Response {
+	const count = n && /^\d{1,9}$/.test(n) ? Number(n) : SAMPLE_COUNT;
+	return new Response(renderBadge(badgeStyle(style), count), {
+		headers: {
+			"Content-Type": "image/svg+xml",
+			"Cache-Control": "public, max-age=86400",
+			"Access-Control-Allow-Origin": "*",
+		},
+	});
+}
+
+/** GET /api/templates — every template's name, title and category, for the page. */
+export function templatesApi(): Response {
+	const templates = TEMPLATES.map(({ name, title, category, dark, featured }) => ({
+		name,
+		title,
+		category,
+		dark,
+		featured,
+	}));
+	return new Response(JSON.stringify({ count: templates.length, templates }), {
+		headers: { ...jsonHeaders, "Cache-Control": "public, max-age=3600" },
+	});
 }

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Badge templates · giews</title>
+		<meta
+			name="description"
+			content="Over a hundred free view counter badges for your GitHub profile README. Pick one, copy one line of Markdown."
+		/>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/styles.css" />
+		<script>
+			document.documentElement.classList.add("js");
+		</script>
+	</head>
+	<body>
+		<main class="frame">
+			<section class="top tp">
+				<header class="bar">
+					<a class="brand" href="/">
+						<span class="brand-mark" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="18" height="18">
+								<path
+									d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								/>
+								<circle cx="12" cy="12" r="3" fill="currentColor" />
+							</svg>
+						</span>
+						giews
+					</a>
+					<nav class="templates" aria-label="Pages">
+						<a class="templates-link" href="/" id="dashboard-link">← Dashboard</a>
+					</nav>
+					<div class="bar-end">
+						<a
+							class="star-pill"
+							href="https://github.com/xkaper001/giews"
+							target="_blank"
+							rel="noopener"
+						>
+							<span class="star-icon"
+								><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+									<path
+										fill="currentColor"
+										d="M8 .8l2.2 4.6 5 .7-3.6 3.5.9 5L8 12.2 3.5 14.6l.9-5L.8 6.1l5-.7L8 .8Z"
+									/></svg
+							></span>
+							<span>Star on GitHub</span>
+							<span class="star-count" id="stars" hidden></span>
+						</a>
+					</div>
+				</header>
+
+				<div class="tp-hero reveal">
+					<h1>Badge templates</h1>
+					<p class="sub" id="tp-sub">
+						Every template counts the same views. Pick one and copy its line into your profile
+						README.
+					</p>
+					<form class="search" id="search" autocomplete="off">
+						<span class="at" aria-hidden="true">@</span>
+						<label class="visually-hidden" for="username">GitHub username</label>
+						<input
+							id="username"
+							name="username"
+							placeholder="github-username"
+							spellcheck="false"
+							autocapitalize="none"
+							maxlength="39"
+							required
+						/>
+						<button type="submit">Use my username</button>
+					</form>
+					<p class="status" id="status" role="status" aria-live="polite"></p>
+				</div>
+
+				<div class="tp-tools reveal" style="--i: 1">
+					<div class="tp-filters" id="filters" role="group" aria-label="Filter by style"></div>
+					<label class="tp-find">
+						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+							<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+							<path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+						</svg>
+						<span class="visually-hidden">Search templates</span>
+						<input id="find" type="search" placeholder="Search, like neon or ocean" />
+					</label>
+				</div>
+
+				<p class="tp-count" id="tp-count" aria-live="polite"></p>
+				<div class="tp-grid" id="grid"></div>
+				<p class="tp-empty" id="empty" hidden>No template matches that. Try a colour or a style.</p>
+			</section>
+		</main>
+
+		<section class="star-cta reveal">
+			<div>
+				<h2>Enjoying giews?</h2>
+				<p>A star on GitHub helps other people find it, and keeps it free to use.</p>
+			</div>
+			<a class="star-btn" href="https://github.com/xkaper001/giews" target="_blank" rel="noopener">
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<path
+						fill="currentColor"
+						d="M8 .8l2.2 4.6 5 .7-3.6 3.5.9 5L8 12.2 3.5 14.6l.9-5L.8 6.1l5-.7L8 .8Z"
+					/>
+				</svg>
+				Star xkaper001/giews
+			</a>
+		</section>
+
+		<footer class="foot">
+			<a class="credit" href="https://github.com/xkaper001" target="_blank" rel="noopener">
+				<img src="https://github.com/xkaper001.png?size=64" alt="" width="28" height="28" />
+				<span>Made with <span class="heart" aria-label="love">♥</span> by <b>@xkaper001</b></span>
+			</a>
+			<span class="foot-links">
+				<a href="https://github.com/xkaper001/giews" target="_blank" rel="noopener"
+					>Open source <span aria-hidden="true">💙</span></a
+				>
+			</span>
+		</footer>
+
+		<script src="/templates.js" type="module"></script>
+	</body>
+</html>

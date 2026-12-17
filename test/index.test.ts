@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vite-plus/test";
+import { TEMPLATES } from "../src/badges.ts";
 
 // Usernames the mocked GitHub API knows about.
 const knownUsers = new Set([
@@ -201,4 +202,83 @@ it("applies the same checks to the lookup", async () => {
 	githubDown = true;
 	expect((await view("/api/views/brandnew2")).status).toBe(503);
 	expect((await view("/api/unknown")).status).toBe(404);
+});
+
+// A small well-formedness check: tags nest and close, attributes are quoted
+// and every & starts an entity. Enough to catch a broken template.
+function expectWellFormedSvg(svg: string) {
+	// The terminal badge keeps its original XML declaration.
+	const doc = svg.trim().replace(/^<\?xml [^?]*\?>\s*/, "");
+	expect(doc).toMatch(/^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+	expect(doc).not.toMatch(/undefined|NaN|Infinity/);
+	expect(doc).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos|#\d+);)/);
+	const body = doc.replace(/<style>[\s\S]*?<\/style>/g, "<style></style>");
+	const stack: string[] = [];
+	for (const [, close, name, attrs, selfClose] of body.matchAll(
+		/<(\/?)([a-zA-Z][\w:-]*)([^<>]*?)(\/?)>/g,
+	)) {
+		expect((attrs?.match(/"/g) ?? []).length % 2).toBe(0);
+		if (close) expect(stack.pop()).toBe(name);
+		else if (!selfClose) stack.push(name!);
+	}
+	expect(stack).toEqual([]);
+	expect(body.replace(/<[^<>]*>/g, "")).not.toMatch(/[<>]/);
+}
+
+it("has around a hundred templates with unique, URL-safe names", () => {
+	expect(TEMPLATES.length).toBeGreaterThanOrEqual(100);
+	const names = TEMPLATES.map((t) => t.name);
+	expect(new Set(names).size).toBe(names.length);
+	for (const name of names) expect(name).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+	expect(names.slice(0, 5)).toEqual(["terminal", "glitch", "flat", "sunset", "minimal"]);
+});
+
+it.each(TEMPLATES.map((t) => t.name))("renders the %s template as valid SVG", (name) => {
+	const template = TEMPLATES.find((t) => t.name === name)!;
+	for (const count of [0, 7, 1234, 1234567, 999999999]) {
+		const svg = template.render(count);
+		expectWellFormedSvg(svg);
+		expect(svg).toMatch(/<title>[^<]+<\/title>/);
+	}
+});
+
+it("serves a themed template on the badge URL and counts the view", async () => {
+	const before = (await countFor("glitchy")) ?? 0;
+	const response = await view("/glitchy/neon-grape");
+	expect(response.status).toBe(200);
+	expect(await response.text()).toContain("#b48cff");
+	expect(await countFor("glitchy")).toBe(before + 1);
+});
+
+it("previews a template with a sample number, without counting or asking GitHub", async () => {
+	const response = await view("/api/preview/segment-mint?n=42");
+	expect(response.status).toBe(200);
+	expect(response.headers.get("Content-Type")).toBe("image/svg+xml");
+	expect(response.headers.get("Cache-Control")).toContain("max-age=86400");
+	expect(await response.text()).toContain("42 profile views");
+	expect(githubCalls).toEqual([]);
+
+	expect(await (await view("/api/preview/pill-ocean?n=nope")).text()).toContain(
+		"1,234 profile views",
+	);
+	expect(await (await view("/api/preview/no-such-template")).text()).toContain("#00FF13");
+});
+
+it("lists every template for the templates page", async () => {
+	const response = await view("/api/templates");
+	expect(response.status).toBe(200);
+	const body = await response.json<{
+		count: number;
+		templates: { name: string; featured: boolean }[];
+	}>();
+	expect(body.count).toBe(TEMPLATES.length);
+	expect(body.templates.map((t) => t.name)).toEqual(TEMPLATES.map((t) => t.name));
+	expect(body.templates.filter((t) => t.featured).length).toBe(10);
+});
+
+it("never counts the templates page's address as a username", async () => {
+	const response = await view("/-/templates");
+	expect(response.status).toBe(400);
+	expect(await countFor("-")).toBeNull();
+	expect(githubCalls).toEqual([]);
 });
