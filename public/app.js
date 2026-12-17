@@ -270,6 +270,102 @@ function drawChart(animate = true) {
 	}
 }
 
+// Badge templates. The "Your badge" card cycles through them every few seconds
+// until one is picked in the header, and the Markdown always matches the badge shown.
+const STYLES = ["terminal", "glitch", "flat", "sunset", "minimal"];
+const CYCLE_MS = 3500;
+const chips = [...document.querySelectorAll(".templates button")];
+let badgeUser = null;
+let shown = "terminal";
+let picked = null;
+let cycleTimer = null;
+let swapTimer = null;
+let paused = false;
+
+$("badge-steps").replaceChildren(...STYLES.map(() => document.createElement("span")));
+
+function badgePath(user, style) {
+	return style === "terminal" ? user : `${user}/${style}`;
+}
+
+function showStyle(style, animate = true) {
+	shown = style;
+	const label = chips.find((chip) => chip.dataset.style === style).textContent;
+	$("badge-style").textContent = label;
+	for (const chip of chips) chip.classList.toggle("is-current", chip.dataset.style === style);
+	[...$("badge-steps").children].forEach((dot, i) =>
+		dot.classList.toggle("on", STYLES[i] === style),
+	);
+	if (!badgeUser) return;
+	const user = encodeURIComponent(badgeUser);
+	$("snippet").textContent = `![Profile views](${host}/${badgePath(badgeUser, style)})`;
+	const img = $("badge-img");
+	const swap = () => {
+		img.src = `/api/badge/${user}/${style}`;
+		img.alt = `${label} style badge for @${badgeUser}`;
+		$("badge-preview").classList.toggle("is-dark", style === "glitch");
+	};
+	clearTimeout(swapTimer);
+	if (!animate || calm.matches) {
+		img.classList.remove("is-out");
+		swap();
+		return;
+	}
+	img.classList.add("is-out");
+	swapTimer = setTimeout(() => {
+		swap();
+		img.addEventListener("load", () => img.classList.remove("is-out"), { once: true });
+		img.addEventListener("error", () => img.classList.remove("is-out"), { once: true });
+	}, 280);
+}
+
+function scheduleCycle() {
+	clearTimeout(cycleTimer);
+	if (picked || paused || calm.matches || document.hidden || !badgeUser) return;
+	cycleTimer = setTimeout(() => {
+		showStyle(STYLES[(STYLES.indexOf(shown) + 1) % STYLES.length]);
+		scheduleCycle();
+	}, CYCLE_MS);
+}
+
+function setBadgeUser(username) {
+	badgeUser = username;
+	// Warm the cache so each template appears without a gap.
+	for (const style of STYLES)
+		new Image().src = `/api/badge/${encodeURIComponent(username)}/${style}`;
+	showStyle(picked ?? shown, false);
+	scheduleCycle();
+}
+
+for (const chip of chips) {
+	chip.setAttribute("aria-pressed", "false");
+	chip.addEventListener("click", () => {
+		const style = chip.dataset.style;
+		// Picking the chosen template again lets the badge cycle once more.
+		picked = picked === style ? null : style;
+		for (const other of chips)
+			other.setAttribute("aria-pressed", String(other.dataset.style === picked));
+		if (style !== shown) showStyle(style);
+		scheduleCycle();
+	});
+}
+
+const badgeCard = $("badge");
+for (const [event, value] of [
+	["pointerenter", true],
+	["pointerleave", false],
+	["focusin", true],
+	["focusout", false],
+]) {
+	badgeCard.addEventListener(event, () => {
+		paused = value;
+		scheduleCycle();
+	});
+}
+document.addEventListener("visibilitychange", scheduleCycle);
+showStyle(shown, false);
+calm.addEventListener("change", scheduleCycle);
+
 function render() {
 	const { username, views, history, trackedSince } = data;
 	const tracked = trackedSince ? history.filter((d) => d.day >= trackedSince) : [];
@@ -319,24 +415,11 @@ function render() {
 	avatar.alt = `@${username}`;
 	avatar.hidden = false;
 
-	$("badge-img").src = `/api/badge/${encodeURIComponent(username)}`;
 	$("badge-open").href = `https://github.com/${encodeURIComponent(username)}`;
 	$("badge-open").setAttribute("aria-label", `Open @${username} on GitHub`);
-	$("snippet").textContent = `![Profile views](${host}/${username})`;
 
-	fillGallery(username);
+	setBadgeUser(username);
 	drawChart();
-}
-
-// Every style is shown for the user being looked up, with its own Markdown.
-function fillGallery(username) {
-	const user = encodeURIComponent(username);
-	for (const card of document.querySelectorAll(".style-card")) {
-		const style = card.dataset.style;
-		const path = style === "terminal" ? user : `${user}/${style}`;
-		card.querySelector("img").src = `/api/badge/${user}/${style}`;
-		card.querySelector(".style-snippet").textContent = `![Profile views](${host}/${path})`;
-	}
 }
 
 async function lookup(raw) {
@@ -406,13 +489,6 @@ async function copy(text, button, done) {
 $("copy").addEventListener("click", () => void copy($("snippet").textContent, $("copy"), "Copied"));
 $("share").addEventListener("click", () => void copy(location.href, $("share")));
 
-for (const button of document.querySelectorAll(".copy-style")) {
-	button.addEventListener("click", () => {
-		const snippet = button.closest(".style-card").querySelector(".style-snippet").textContent;
-		void copy(snippet, button, "Copied");
-	});
-}
-
 let resizeTimer;
 addEventListener("resize", () => {
 	clearTimeout(resizeTimer);
@@ -426,7 +502,6 @@ addEventListener("resize", () => {
 // Fade sections in as they come into view. Once shown, the reveal class is dropped
 // so its staggered timing doesn't slow down hover effects later.
 const reveals = document.querySelectorAll(".reveal");
-document.querySelectorAll(".style-card").forEach((card, i) => card.style.setProperty("--i", i));
 for (const node of reveals) {
 	node.addEventListener("transitionend", function done(event) {
 		if (event.target !== node || event.propertyName !== "opacity") return;

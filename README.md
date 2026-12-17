@@ -56,7 +56,7 @@ Replace `YOUR_USERNAME` with your GitHub username. Only real GitHub users are co
 - `public/` is the landing page (plain HTML, CSS and JavaScript). The Vite build turns it into the Worker's static assets, which are served before the Worker runs, so `/` shows the page and every other path reaches the Worker.
 - `src/api.ts` has the read-only lookups the page uses:
   - `GET /api/views/:username` returns JSON: `username`, total `views`, `trackedSince` (the first day with daily counts, or `null`) and `history`, the last 90 UTC days as `{ day, views }`. A real user with no views gets `0`. It answers 400 for a name that can't be a GitHub username, 404 for a user GitHub doesn't know and 503 when GitHub can't be reached.
-  - `GET /api/badge/:username/:style?` returns the badge in that style with the current count. The page's style gallery uses it.
+  - `GET /api/badge/:username/:style?` returns the badge in that style with the current count. The page's badge card uses it to show each style in turn.
 - Each view also adds one to today's row in the D1 table `daily_views`, for the history chart. Daily counts start once that table exists, so the history begins on that day even for older badges.
 - The count is kept in the D1 table `views` (see `migrations/`). Each view is a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` statement, so two views at the same moment are both counted.
 - `cloudflare.config.ts` is the `cf` project config: the Worker name, the D1 binding `DB` and the custom domain `giews.xkaper.dev`.
